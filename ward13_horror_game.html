@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ward 13 — Survival Horror</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050608;color:#d8dedb;font-family:system-ui,Arial}
+#hud{position:fixed;left:18px;top:18px;z-index:2;font-size:13px;letter-spacing:.12em;text-shadow:0 2px 5px #000}
+#hud div{margin:7px 0} #bar{display:inline-block;width:130px;height:8px;border:1px solid #87918d;margin-left:8px}
+#fill{height:100%;width:100%;background:#b9d3b8;transition:width .2s}
+#message{position:fixed;bottom:9%;width:100%;text-align:center;z-index:3;font-size:14px;letter-spacing:.1em;color:#d9e0da;text-shadow:0 2px 8px black}
+#intro{position:absolute;inset:0;background:radial-gradient(ellipse,#17201d,#050608 70%);display:flex;align-items:center;justify-content:center;text-align:center;z-index:5;padding:24px}
+#intro section{max-width:650px} h1{letter-spacing:.25em;font-weight:400} button{background:#18221e;color:#e5ece7;border:1px solid #708078;padding:12px 20px;letter-spacing:.15em;cursor:pointer}
+#cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#aab4ad;z-index:2;opacity:.5} #status{position:fixed;right:18px;top:18px;z-index:2}
+</style>
+</head>
+<body>
+<div id="hud"><div>WARD 13 <span id="status">—</span></div><div>FLASHLIGHT <span id="bar"><span id="fill"></span></span></div><div>STAMINA <span id="stamina">██████████</span></div><div>OBJECTIVE: FIND THE EXIT KEY</div></div>
+<div id="cross">+</div><div id="message"></div>
+<div id="intro"><section><h1>WARD 13</h1><p>You wake in a forgotten hospital deep in the forest. The exit is locked.<br>Find the key. Keep quiet. Something is listening.</p><p><small>WASD move · Mouse look · Shift run · F flashlight · E interact / hide · Mouse click to capture pointer</small></p><button id="start">ENTER THE HOSPITAL</button></section></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x030506); scene.fog=new THREE.FogExp2(0x070a0b,.055);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100); camera.position.set(0,1.65,7);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=.85; document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x82918b,0x090a0b,.22));
+const lamp=new THREE.PointLight(0x9db4aa,1.1,18); lamp.position.set(0,3,1); scene.add(lamp);
+const flashlight=new THREE.SpotLight(0xdbe8df,45,22,Math.PI/7,.4,1.4); flashlight.position.set(0,0,0); flashlight.castShadow=true; flashlight.shadow.mapSize.set(512,512); scene.add(flashlight); scene.add(flashlight.target);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const floorMat=mat(0x303535), wallMat=mat(0x454948), trimMat=mat(0x222726), bloodMat=mat(0x3b1817), metal=mat(0x343d3d);
+function box(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+box(0,-.12,0,28,.25,48,floorMat); box(0,4.1,0,28,.25,48,trimMat);
+// corridor walls and wing rooms
+box(-5,2,0,.3,4,48,wallMat);box(5,2,0,.3,4,48,wallMat);box(0,2,-24,10,4,.3,wallMat);
+for(let z=-21;z<22;z+=6){box(-2.8,2,z,4.4,4,.25,wallMat);box(2.8,2,z,4.4,4,.25,wallMat);}
+// ceiling beams, pipes, scattered debris
+for(let z=-22;z<22;z+=4){box(0,3.85,z,10,.12,.18,trimMat);box(-4.2,3.55,z+1,.15,.15,2,metal)}
+for(let i=0;i<16;i++){let x=(Math.random()*6-3),z=Math.random()*38-19;box(x,.02,z,.2+Math.random(),.05,.3+Math.random(),trimMat)}
+// doors with interactive handles
+const doors=[]; function makeDoor(x,z,id){let d=box(x,1.5,z,1.7,3,.12,mat(0x242b2a));d.userData={id,open:false};doors.push(d);box(x+.72,1.4,z-.09,.08,.16,.08,metal)}
+makeDoor(-4.7,-9,'SUPPLY');makeDoor(4.7,-15,'PATIENT');makeDoor(-4.7,9,'EXIT');
+// lockers / hiding objects
+const lockers=[];for(let z of [-4,2,8,14]){let l=box(-3.8,1.5,z,.9,3,.7,metal);l.userData.hide=true;lockers.push(l);box(-3.8,1.5,z-.37,.75,2.85,.04,trimMat)}
+// Key item
+const key=new THREE.Mesh(new THREE.TorusGeometry(.18,.045,8,16),mat(0xc2a75c));key.position.set(2,.8,-18);key.rotation.x=Math.PI/2;scene.add(key);key.userData.pick=true;
+const creature=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.45,1.3,4,8),mat(0x111616));body.position.y=1.2;creature.add(body);
+const head=new THREE.Mesh(new SphereGeometry(.24,12,10),mat(0x090b0b));head.position.y=2.15;creature.add(head);
+for(let x of [-.12,.12]){let eye=new THREE.Mesh(new SphereGeometry(.045,8,8),mat(0x9b2820));eye.position.set(x,2.18,.22);creature.add(eye)}
+creature.position.set(0,0,-18);scene.add(creature);
+const positions=[new THREE.Vector3(0,0,-18),new THREE.Vector3(3,0,-10),new THREE.Vector3(-2,0,0),new THREE.Vector3(2,0,12),new THREE.Vector3(0,0,20)];let patrol=0;
+const keys={},msg=document.querySelector('#message');let battery=100,stam=100,hasKey=false,hidden=false,flashOn=true,playing=false,noise=0;
+function say(t,ms=2500){msg.textContent=t;clearTimeout(say.timer);say.timer=setTimeout(()=>msg.textContent='',ms)}
+const audio=new (window.AudioContext||window.webkitAudioContext)();function tone(freq,dur=0.1,type='sine',vol=.025){let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.value=vol;o.connect(g);g.connect(audio.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.stop(audio.currentTime+dur)}
+function noiseSound(){tone(80,.16,'triangle',.04)}
+document.querySelector('#start').onclick=()=>{playing=true;document.querySelector('#intro').style.display='none';renderer.domElement.requestPointerLock();audio.resume();say('Find the exit key.');};
+document.addEventListener('pointerlockchange',()=>{if(playing&&document.pointerLockElement!==renderer.domElement) say('Click the screen to resume.');});
+document.addEventListener('click',()=>{if(playing&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock()});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement&&!hidden){camera.rotation.order='YXZ';camera.rotation.y-=e.movementX*.0022;camera.rotation.x-=e.movementY*.0022;camera.rotation.x=Math.max(-1.5,Math.min(1.5,camera.rotation.x))}});
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyF'){flashOn=!flashOn;flashlight.visible=flashOn;}if(e.code==='KeyE')interact();});document.addEventListener('keyup',e=>keys[e.code]=false);
+function interact(){let p=camera.position;
+if(hidden){hidden=false;say('You step out of the locker.');return}
+if(key.visible&&p.distanceTo(key.position)<2){key.visible=false;hasKey=true;say('You found the exit key.');tone(520,.2);return}
+for(let d of doors){if(p.distanceTo(d.position)<2.5){if(d.userData.id==='EXIT'){if(hasKey){say('The door opens. You escaped Ward 13.');playing=false;document.exitPointerLock();document.querySelector('#intro').style.display='flex';document.querySelector('#intro').querySelector('h1').textContent='YOU ESCAPED';document.querySelector('#intro').querySelector('p').textContent='The forest is quiet. For now.';}else say('Locked. A key is missing.');}else{d.userData.open=!d.userData.open;d.rotation.y=d.userData.open?Math.PI/2:0;say(d.userData.open?'Door opened.':'Door closed.');noise=.6;}return}}
+for(let l of lockers){if(p.distanceTo(l.position)<2){hidden=true;say('Hidden. Stay quiet. Press E to leave.');return}}
+say('Nothing nearby.');}
+const clock=new THREE.Clock();let shake=0;
+function update(dt){if(!playing)return;
+let dir=new THREE.Vector3();if(!hidden){if(keys.KeyW)dir.z-=1;if(keys.KeyS)dir.z+=1;if(keys.KeyA)dir.x-=1;if(keys.KeyD)dir.x+=1;}
+dir.normalize();let run=keys.ShiftLeft&&stam>0&&dir.length()>0;let speed=run?4.5:2.3;if(run)stam=Math.max(0,stam-25*dt);else stam=Math.min(100,stam+14*dt);
+let forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();let right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).negate();let move=forward.multiplyScalar(-dir.z).add(right.multiplyScalar(dir.x));camera.position.addScaledVector(move,speed*dt);camera.position.x=Math.max(-4.3,Math.min(4.3,camera.position.x));camera.position.z=Math.max(-22,Math.min(22,camera.position.z));camera.position.y=1.65;
+if(dir.length()>0&&Math.random()<dt*(run?4:2))noise=run?.9:.35;
+battery=Math.max(0,battery-(flashOn?dt*.8:0));if(battery===0)flashlight.visible=false;if(battery>0&&flashOn)flashlight.visible=true;
+flashlight.position.copy(camera.position);flashlight.position.y-=.1;flashlight.direction.set(0,0,-1).applyQuaternion(camera.quaternion);flashlight.target.position.copy(camera.position).addScaledVector(flashlight.direction,5);
+lamp.intensity=.8+Math.random()*.18;
+let target=positions[patrol];creature.position.lerp(target,dt*.25);if(creature.position.distanceTo(target)<.5)patrol=(patrol+1)%positions.length;
+let dist=creature.position.distanceTo(camera.position);if(dist<8&&noise>.25){creature.position.lerp(camera.position,dt*.22);say('Something heard you...',700);}
+if(dist<1.2&&!hidden){say('It found you.');tone(50,.6,'sawtooth',.08);playing=false;document.exitPointerLock();setTimeout(()=>{document.querySelector('#intro').style.display='flex';document.querySelector('#intro').querySelector('h1').textContent='YOU WERE FOUND';document.querySelector('#intro').querySelector('p').textContent='The hospital keeps its secrets.';},1200)}
+noise=Math.max(0,noise-dt*.4);
+document.querySelector('#fill').style.width=battery+'%';document.querySelector('#stamina').textContent='█'.repeat(Math.ceil(stam/10))+'░'.repeat(10-Math.ceil(stam/10));document.querySelector('#status').textContent=hidden?'HIDDEN':flashOn?'LIGHT ON':'LIGHT OFF';
+}
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.05);update(dt);renderer.render(scene,camera)}
+animate();window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
